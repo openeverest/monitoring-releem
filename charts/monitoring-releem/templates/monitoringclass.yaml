@@ -13,7 +13,7 @@ spec:
   description: Runs a Releem agent for every database server of each Instance sending to a destination of this class, logging in with the Instance's read-only monitoring user. Recommendations are shown in Releem; OpenEverest applies no configuration.
   extensionManaged:
     requires:
-      connection: true
+      connection: {}
       kinds: [mysql, mariadb, postgresql]
   authModes:
     - name: APIKey

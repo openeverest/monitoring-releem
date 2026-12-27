@@ -50,7 +50,7 @@ flowchart LR
     A -->|metrics, queries| R["Releem Cloud"]
 ```
 
-1. **Class.** Requires `connection: true` for the kinds `mysql`, `mariadb` and `postgresql`.
+1. **Class.** Requires `connection: {}` for the kinds `mysql`, `mariadb` and `postgresql`.
    Core computes compatibility per provider from the contract alone: a provider whose
    components are of another kind gets `KindUnsupported` (MongoDB, for example).
 2. **Destination.** Holds the Releem API key in its credentials Secret (`APIKey` mode,
