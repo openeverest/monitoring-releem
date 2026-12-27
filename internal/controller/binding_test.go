@@ -33,11 +33,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	common "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	contractmonitoring "github.com/openeverest/openeverest/v2/contract/monitoring"
-	"github.com/openeverest/openeverest/v2/provider-runtime/monitoring"
+	common "github.com/openeverest/openeverest/api/v2/common/v1alpha1"
+	contractmonitoring "github.com/openeverest/openeverest/api/v2/contract/monitoring"
+	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
+	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/monitoring"
 )
 
 const (
@@ -127,7 +127,7 @@ func connection(kind string, tls bool) corev1alpha1.ConnectionEndpoint {
 		Auth: &corev1alpha1.MetricsEndpointAuth{CredentialProfile: corev1alpha1.CredentialProfileMonitor},
 	}
 	if tls {
-		ep.TLS = &corev1alpha1.ConnectionTLS{Required: true}
+		ep.TLS = &corev1alpha1.ConnectionTLS{Mode: corev1alpha1.ConnectionTLSRequired}
 	}
 	return ep
 }
