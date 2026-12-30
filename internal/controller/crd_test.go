@@ -37,11 +37,11 @@ import (
 var crdModels = sync.OnceValues(loadCRDModels) //nolint:gochecknoglobals // parsed once per test binary
 
 func loadCRDModels() (map[string]*spec.Schema, error) {
-	out, err := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/openeverest/openeverest/v2").Output()
+	out, err := exec.CommandContext(context.Background(), "go", "list", "-m", "-f", "{{.Dir}}", "github.com/openeverest/openeverest/api/v2").Output()
 	if err != nil {
 		return nil, err
 	}
-	crds := os.DirFS(filepath.Join(strings.TrimSpace(string(out)), "config", "crd", "bases"))
+	crds := os.DirFS(filepath.Join(strings.TrimSpace(string(out)), "crds"))
 	models := map[string]*spec.Schema{}
 	for _, plural := range []string{"monitoringclasses", "monitoringdestinations", "monitoringbindings"} {
 		raw, err := fs.ReadFile(crds, "monitoring.openeverest.io_"+plural+".yaml")

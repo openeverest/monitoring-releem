@@ -38,9 +38,9 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	"github.com/openeverest/openeverest/v2/provider-runtime/monitoring"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/monitoring"
 )
 
 // FieldOwner is the server-side-apply field manager of everything this
@@ -61,7 +61,7 @@ type Options struct {
 // CacheOptions limits the manager's caches to the pods of OpenEverest
 // Instances and the agents this controller runs.
 func CacheOptions() (cache.Options, error) {
-	instancePods, err := labels.NewRequirement(monitoringv1alpha1.BindingInstanceLabel, selection.Exists, nil)
+	instancePods, err := labels.NewRequirement(monitoringv1.BindingInstanceLabel, selection.Exists, nil)
 	if err != nil {
 		return cache.Options{}, fmt.Errorf("pod selector: %w", err)
 	}
@@ -79,10 +79,10 @@ func Setup(mgr ctrl.Manager, opts Options) error {
 
 	if err := ctrl.NewControllerManagedBy(mgr).
 		Named("monitoring-releem-class").
-		For(&monitoringv1alpha1.MonitoringClass{}, builder.WithPredicates(
+		For(&monitoringv1.MonitoringClass{}, builder.WithPredicates(
 			predicate.GenerationChangedPredicate{},
 			predicate.NewPredicateFuncs(func(obj client.Object) bool {
-				class, ok := obj.(*monitoringv1alpha1.MonitoringClass)
+				class, ok := obj.(*monitoringv1.MonitoringClass)
 				return ok && cc.OwnsClass(class)
 			}),
 		)).
@@ -93,8 +93,8 @@ func Setup(mgr ctrl.Manager, opts Options) error {
 	dr := &destinationReconciler{client: mgr.GetClient(), cc: cc}
 	if err := ctrl.NewControllerManagedBy(mgr).
 		Named("monitoring-releem-destination").
-		For(&monitoringv1alpha1.MonitoringDestination{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
-		Watches(&monitoringv1alpha1.MonitoringClass{}, handler.EnqueueRequestsFromMapFunc(dr.destinationsOfClass),
+		For(&monitoringv1.MonitoringDestination{}, builder.WithPredicates(predicate.GenerationChangedPredicate{})).
+		Watches(&monitoringv1.MonitoringClass{}, handler.EnqueueRequestsFromMapFunc(dr.destinationsOfClass),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Complete(dr); err != nil {
 		return fmt.Errorf("set up MonitoringDestination controller: %w", err)
@@ -104,13 +104,13 @@ func Setup(mgr ctrl.Manager, opts Options) error {
 	r := &bindingReconciler{client: mgr.GetClient(), cc: cc, agent: agent}
 	if err := ctrl.NewControllerManagedBy(mgr).
 		Named("monitoring-releem").
-		For(&monitoringv1alpha1.MonitoringBinding{}, builder.WithPredicates(monitoring.ExtensionManagedBindingPredicate())).
+		For(&monitoringv1.MonitoringBinding{}, builder.WithPredicates(monitoring.ExtensionManagedBindingPredicate())).
 		Owns(&appsv1.Deployment{}).
-		Watches(&corev1alpha1.Instance{}, handler.EnqueueRequestsFromMapFunc(r.bindingsForInstance),
+		Watches(&oecorev1.Instance{}, handler.EnqueueRequestsFromMapFunc(r.bindingsForInstance),
 			builder.WithPredicates(sourcesChanged())).
 		Watches(&corev1.Pod{}, handler.EnqueueRequestsFromMapFunc(r.bindingsForPod),
 			builder.WithPredicates(podAddressChanged())).
-		Watches(&monitoringv1alpha1.MonitoringDestination{}, handler.EnqueueRequestsFromMapFunc(r.bindingsForDestination),
+		Watches(&monitoringv1.MonitoringDestination{}, handler.EnqueueRequestsFromMapFunc(r.bindingsForDestination),
 			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		Complete(r); err != nil {
 		return fmt.Errorf("set up MonitoringBinding controller: %w", err)
@@ -125,7 +125,7 @@ type classReconciler struct {
 }
 
 func (r *classReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	class := &monitoringv1alpha1.MonitoringClass{}
+	class := &monitoringv1.MonitoringClass{}
 	if err := r.client.Get(ctx, req.NamespacedName, class); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -142,7 +142,7 @@ type destinationReconciler struct {
 }
 
 func (r *destinationReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	dst := &monitoringv1alpha1.MonitoringDestination{}
+	dst := &monitoringv1.MonitoringDestination{}
 	if err := r.client.Get(ctx, req.NamespacedName, dst); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -152,20 +152,20 @@ func (r *destinationReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	}
 	params, err := decodeDestinationParameters(dst.Spec.Parameters)
 	if err != nil {
-		return ctrl.Result{}, r.cc.SetDestinationReady(ctx, dst, monitoringv1alpha1.ReasonReadyInvalidParameters, err.Error(), "")
+		return ctrl.Result{}, r.cc.SetDestinationReady(ctx, dst, monitoringv1.ReasonReadyInvalidParameters, err.Error(), "")
 	}
-	return ctrl.Result{}, r.cc.SetDestinationReady(ctx, dst, monitoringv1alpha1.ReasonReady,
+	return ctrl.Result{}, r.cc.SetDestinationReady(ctx, dst, monitoringv1.ReasonReady,
 		fmt.Sprintf("agents report to the Releem %s region; the API key is checked by the agents", params.Region), "")
 }
 
 // destinationsOfClass enqueues the destinations of a class this controller
 // claims, so they are checked once the class appears or changes.
 func (r *destinationReconciler) destinationsOfClass(ctx context.Context, obj client.Object) []reconcile.Request {
-	class, ok := obj.(*monitoringv1alpha1.MonitoringClass)
+	class, ok := obj.(*monitoringv1.MonitoringClass)
 	if !ok || !r.cc.OwnsClass(class) {
 		return nil
 	}
-	list := &monitoringv1alpha1.MonitoringDestinationList{}
+	list := &monitoringv1.MonitoringDestinationList{}
 	if err := r.client.List(ctx, list); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing MonitoringDestinations failed", "class", class.Name)
 		return nil
@@ -187,8 +187,8 @@ func sourcesChanged() predicate.Funcs {
 		DeleteFunc:  func(event.DeleteEvent) bool { return false },
 		GenericFunc: func(event.GenericEvent) bool { return false },
 		UpdateFunc: func(e event.UpdateEvent) bool {
-			oldIn, okOld := e.ObjectOld.(*corev1alpha1.Instance)
-			newIn, okNew := e.ObjectNew.(*corev1alpha1.Instance)
+			oldIn, okOld := e.ObjectOld.(*oecorev1.Instance)
+			newIn, okNew := e.ObjectNew.(*oecorev1.Instance)
 			return okOld && okNew && !equality.Semantic.DeepEqual(sourcesOf(oldIn), sourcesOf(newIn))
 		},
 	}
@@ -210,7 +210,7 @@ func podAddressChanged() predicate.Funcs {
 }
 
 func (r *bindingReconciler) bindingsForInstance(ctx context.Context, obj client.Object) []reconcile.Request {
-	in, ok := obj.(*corev1alpha1.Instance)
+	in, ok := obj.(*oecorev1.Instance)
 	if !ok {
 		return nil
 	}
@@ -218,7 +218,7 @@ func (r *bindingReconciler) bindingsForInstance(ctx context.Context, obj client.
 }
 
 func (r *bindingReconciler) bindingsForPod(ctx context.Context, obj client.Object) []reconcile.Request {
-	instance := obj.GetLabels()[monitoringv1alpha1.BindingInstanceLabel]
+	instance := obj.GetLabels()[monitoringv1.BindingInstanceLabel]
 	if instance == "" {
 		return nil
 	}
@@ -226,9 +226,9 @@ func (r *bindingReconciler) bindingsForPod(ctx context.Context, obj client.Objec
 }
 
 func (r *bindingReconciler) bindingsOfInstance(ctx context.Context, namespace, instance string) []reconcile.Request {
-	list := &monitoringv1alpha1.MonitoringBindingList{}
+	list := &monitoringv1.MonitoringBindingList{}
 	if err := r.client.List(ctx, list, client.InNamespace(namespace), client.MatchingLabels{
-		monitoringv1alpha1.BindingInstanceLabel: instance,
+		monitoringv1.BindingInstanceLabel: instance,
 	}); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing bindings for Instance failed", "instance", instance)
 		return nil
@@ -237,9 +237,9 @@ func (r *bindingReconciler) bindingsOfInstance(ctx context.Context, namespace, i
 }
 
 func (r *bindingReconciler) bindingsForDestination(ctx context.Context, obj client.Object) []reconcile.Request {
-	list := &monitoringv1alpha1.MonitoringBindingList{}
+	list := &monitoringv1.MonitoringBindingList{}
 	if err := r.client.List(ctx, list, client.InNamespace(obj.GetNamespace()), client.MatchingLabels{
-		monitoringv1alpha1.BindingDestinationLabel: obj.GetName(),
+		monitoringv1.BindingDestinationLabel: obj.GetName(),
 	}); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing bindings for MonitoringDestination failed", "destination", obj.GetName())
 		return nil
@@ -248,7 +248,7 @@ func (r *bindingReconciler) bindingsForDestination(ctx context.Context, obj clie
 }
 
 // served returns a request for each binding this controller executes.
-func (r *bindingReconciler) served(ctx context.Context, bindings []monitoringv1alpha1.MonitoringBinding) []reconcile.Request {
+func (r *bindingReconciler) served(ctx context.Context, bindings []monitoringv1.MonitoringBinding) []reconcile.Request {
 	var reqs []reconcile.Request
 	for i := range bindings {
 		executes, err := r.cc.OwnsBinding(ctx, &bindings[i])

@@ -33,11 +33,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
-	common "github.com/openeverest/openeverest/v2/api/common/v1alpha1"
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	contractmonitoring "github.com/openeverest/openeverest/v2/contract/monitoring"
-	"github.com/openeverest/openeverest/v2/provider-runtime/monitoring"
+	common "github.com/openeverest/openeverest/api/v2/common/v1"
+	contractmonitoring "github.com/openeverest/openeverest/api/v2/contract/monitoring"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/monitoring"
 )
 
 const (
@@ -51,16 +51,16 @@ const (
 func newFakeClient(t *testing.T, objs ...client.Object) client.Client { //nolint:ireturn // the fake is used through the client interface
 	t.Helper()
 	s := runtime.NewScheme()
-	require.NoError(t, corev1alpha1.AddToScheme(s))
-	require.NoError(t, monitoringv1alpha1.AddToScheme(s))
+	require.NoError(t, oecorev1.AddToScheme(s))
+	require.NoError(t, monitoringv1.AddToScheme(s))
 	require.NoError(t, corev1.AddToScheme(s))
 	require.NoError(t, appsv1.AddToScheme(s))
 	return fake.NewClientBuilder().
 		WithScheme(s).
 		WithTypeConverters(crdTypeConverter(t), managedfields.NewDeducedTypeConverter()).
 		WithObjects(objs...).
-		WithStatusSubresource(&corev1alpha1.Instance{}, &monitoringv1alpha1.MonitoringClass{},
-			&monitoringv1alpha1.MonitoringDestination{}, &monitoringv1alpha1.MonitoringBinding{}, &appsv1.Deployment{}).
+		WithStatusSubresource(&oecorev1.Instance{}, &monitoringv1.MonitoringClass{},
+			&monitoringv1.MonitoringDestination{}, &monitoringv1.MonitoringBinding{}, &appsv1.Deployment{}).
 		Build()
 }
 
@@ -68,21 +68,21 @@ func testController(c client.Client) monitoring.ClassController {
 	return monitoring.ClassController{Client: c, FieldOwner: FieldOwner, ControllerName: testControllerName}
 }
 
-func testClass() *monitoringv1alpha1.MonitoringClass {
-	return &monitoringv1alpha1.MonitoringClass{
+func testClass() *monitoringv1.MonitoringClass {
+	return &monitoringv1.MonitoringClass{
 		ObjectMeta: metav1.ObjectMeta{Name: "releem", Generation: 1},
-		Spec: monitoringv1alpha1.MonitoringClassSpec{
+		Spec: monitoringv1.MonitoringClassSpec{
 			ControllerName:   testControllerName,
-			ExtensionManaged: &monitoringv1alpha1.ExtensionManagedFulfilment{},
+			ExtensionManaged: &monitoringv1.ExtensionManagedFulfilment{},
 			AuthModes:        []common.AuthMode{{Name: AuthModeAPIKey}},
 		},
 	}
 }
 
-func testDestination(parameters string) *monitoringv1alpha1.MonitoringDestination {
-	dst := &monitoringv1alpha1.MonitoringDestination{
+func testDestination(parameters string) *monitoringv1.MonitoringDestination {
+	dst := &monitoringv1.MonitoringDestination{
 		ObjectMeta: metav1.ObjectMeta{Name: "releem", Namespace: testNamespace, Generation: 1},
-		Spec: monitoringv1alpha1.MonitoringDestinationSpec{
+		Spec: monitoringv1.MonitoringDestinationSpec{
 			ClassRef:       common.ObjectRef{Name: "releem"},
 			Authentication: common.Authentication{Mode: AuthModeAPIKey, CredentialsSecretRef: &common.SecretRef{Name: "releem-key"}},
 		},
@@ -93,50 +93,50 @@ func testDestination(parameters string) *monitoringv1alpha1.MonitoringDestinatio
 	return dst
 }
 
-func testBinding(parameters string) *monitoringv1alpha1.MonitoringBinding {
-	b := &monitoringv1alpha1.MonitoringBinding{
+func testBinding(parameters string) *monitoringv1.MonitoringBinding {
+	b := &monitoringv1.MonitoringBinding{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: testBindingName, Namespace: testNamespace, UID: testBindingUID, Generation: 1,
 			Labels: contractmonitoring.BindingLabels("orders", "releem", "releem", "releem"),
 		},
-		Spec: monitoringv1alpha1.MonitoringBindingSpec{
+		Spec: monitoringv1.MonitoringBindingSpec{
 			InstanceRef:    common.ObjectRef{Name: "orders"},
 			DestinationRef: common.MonitoringDestinationRef{Kind: "MonitoringDestination", Name: "releem"},
 			ClassRef:       &common.ObjectRef{Name: "releem"},
-			ExecutionMode:  corev1alpha1.MonitoringExecutionModeExtensionManaged,
+			ExecutionMode:  oecorev1.MonitoringExecutionModeExtensionManaged,
 		},
 	}
 	if parameters != "" {
 		b.Spec.Parameters = &runtime.RawExtension{Raw: []byte(parameters)}
 	}
 	b.Status.Conditions = []metav1.Condition{{
-		Type: monitoringv1alpha1.MonitoringBindingConditionAccepted, Status: metav1.ConditionTrue, Reason: monitoringv1alpha1.ReasonAccepted,
+		Type: monitoringv1.MonitoringBindingConditionAccepted, Status: metav1.ConditionTrue, Reason: monitoringv1.ReasonAccepted,
 		ObservedGeneration: 1, LastTransitionTime: metav1.Now(),
 	}}
 	return b
 }
 
 func engineSelector() map[string]string {
-	return map[string]string{monitoringv1alpha1.BindingInstanceLabel: "orders", "core.openeverest.io/component": "engine"}
+	return map[string]string{monitoringv1.BindingInstanceLabel: "orders", "core.openeverest.io/component": "engine"}
 }
 
-func connection(kind string, tls bool) corev1alpha1.ConnectionEndpoint {
-	ep := corev1alpha1.ConnectionEndpoint{
+func connection(kind string, tls bool) oecorev1.ConnectionEndpoint {
+	ep := oecorev1.ConnectionEndpoint{
 		Component: "engine", Kind: kind, PodSelector: engineSelector(), Container: "db",
 		Port: intstr.FromString("sql"),
-		Auth: &corev1alpha1.MetricsEndpointAuth{CredentialProfile: corev1alpha1.CredentialProfileMonitor},
+		Auth: &oecorev1.MetricsEndpointAuth{CredentialProfile: oecorev1.CredentialProfileMonitor},
 	}
 	if tls {
-		ep.TLS = &corev1alpha1.ConnectionTLS{Required: true}
+		ep.TLS = &oecorev1.ConnectionTLS{Mode: oecorev1.ConnectionTLSRequired}
 	}
 	return ep
 }
 
-func testInstance(connections ...corev1alpha1.ConnectionEndpoint) *corev1alpha1.Instance {
-	in := &corev1alpha1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "orders", Namespace: testNamespace}}
-	in.Status.Monitoring = &corev1alpha1.InstanceMonitoringStatus{Sources: &corev1alpha1.MonitoringSources{
-		Credentials: []corev1alpha1.MonitoringCredential{{
-			Profile: corev1alpha1.CredentialProfileMonitor, SecretRef: common.SecretRef{Name: "orders-monitoring-monitor"},
+func testInstance(connections ...oecorev1.ConnectionEndpoint) *oecorev1.Instance {
+	in := &oecorev1.Instance{ObjectMeta: metav1.ObjectMeta{Name: "orders", Namespace: testNamespace}}
+	in.Status.Monitoring = &oecorev1.InstanceMonitoringStatus{Sources: &oecorev1.MonitoringSources{
+		Credentials: []oecorev1.MonitoringCredential{{
+			Profile: oecorev1.CredentialProfileMonitor, SecretRef: common.SecretRef{Name: "orders-monitoring-monitor"},
 		}},
 		Connections: connections,
 	}}
@@ -171,9 +171,9 @@ func reconcileBinding(t *testing.T, c client.Client) ctrl.Result {
 
 func configured(t *testing.T, c client.Client) *metav1.Condition {
 	t.Helper()
-	b := &monitoringv1alpha1.MonitoringBinding{}
+	b := &monitoringv1.MonitoringBinding{}
 	require.NoError(t, c.Get(t.Context(), client.ObjectKey{Namespace: testNamespace, Name: testBindingName}, b))
-	return meta.FindStatusCondition(b.Status.Conditions, monitoringv1alpha1.MonitoringBindingConditionConfigured)
+	return meta.FindStatusCondition(b.Status.Conditions, monitoringv1.MonitoringBindingConditionConfigured)
 }
 
 func liveAgents(t *testing.T, c client.Client) map[string]appsv1.Deployment {
@@ -233,7 +233,7 @@ func TestReconcileRunsOneAgentPerPostgreSQLPod(t *testing.T) {
 	assert.Contains(t, probe.Exec.Command[2], `-U "$RELEEM_PG_LOGIN"`)
 
 	cond := configured(t, c)
-	assert.Equal(t, string(monitoringv1alpha1.ReasonAgentNotReady), cond.Reason, "agents are not available yet")
+	assert.Equal(t, string(monitoringv1.ReasonAgentNotReady), cond.Reason, "agents are not available yet")
 	assert.Equal(t, agentStartingRecheck, res.RequeueAfter)
 
 	for name := range agents {
@@ -295,30 +295,30 @@ func TestReconcileReportsWhyNothingRuns(t *testing.T) {
 	anonymous.Spec.Authentication = common.Authentication{Mode: common.AuthModeAnonymous}
 	tests := []struct {
 		name        string
-		destination *monitoringv1alpha1.MonitoringDestination
-		instance    *corev1alpha1.Instance
-		wantReason  monitoringv1alpha1.ConfiguredReason
+		destination *monitoringv1.MonitoringDestination
+		instance    *oecorev1.Instance
+		wantReason  monitoringv1.ConfiguredReason
 		wantMessage string
 	}{
 		{
 			name: "no connection endpoints", destination: testDestination(""), instance: testInstance(),
-			wantReason: monitoringv1alpha1.ReasonEndpointNotServing, wantMessage: "publishes no connection endpoints",
+			wantReason: monitoringv1.ReasonEndpointNotServing, wantMessage: "publishes no connection endpoints",
 		},
 		{
 			name: "unsupported kind", destination: testDestination(""), instance: testInstance(connection("mongodb", false)),
-			wantReason: monitoringv1alpha1.ReasonRenderFailed, wantMessage: `kind "mongodb" is not monitored by Releem`,
+			wantReason: monitoringv1.ReasonRenderFailed, wantMessage: `kind "mongodb" is not monitored by Releem`,
 		},
 		{
 			name: "no credential", destination: testDestination(""), instance: testInstance(noAuth),
-			wantReason: monitoringv1alpha1.ReasonRenderFailed, wantMessage: "publishes no credential profile",
+			wantReason: monitoringv1.ReasonRenderFailed, wantMessage: "publishes no credential profile",
 		},
 		{
 			name: "no API key", destination: anonymous, instance: testInstance(connection("postgresql", false)),
-			wantReason: monitoringv1alpha1.ReasonRenderFailed, wantMessage: "authentication mode APIKey",
+			wantReason: monitoringv1.ReasonRenderFailed, wantMessage: "authentication mode APIKey",
 		},
 		{
 			name: "invalid region", destination: testDestination(`{"region":"APAC"}`), instance: testInstance(connection("postgresql", false)),
-			wantReason: monitoringv1alpha1.ReasonRenderFailed, wantMessage: `region "APAC"`,
+			wantReason: monitoringv1.ReasonRenderFailed, wantMessage: `region "APAC"`,
 		},
 	}
 	for _, tt := range tests {

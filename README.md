@@ -50,7 +50,7 @@ flowchart LR
     A -->|metrics, queries| R["Releem Cloud"]
 ```
 
-1. **Class.** Requires `connection: true` for the kinds `mysql`, `mariadb` and `postgresql`.
+1. **Class.** Requires `connection: {}` for the kinds `mysql`, `mariadb` and `postgresql`.
    Core computes compatibility per provider from the contract alone: a provider whose
    components are of another kind gets `KindUnsupported` (MongoDB, for example).
 2. **Destination.** Holds the Releem API key in its credentials Secret (`APIKey` mode,
@@ -89,7 +89,7 @@ kind: Secret
 metadata: {name: releem-key, namespace: team-a}
 stringData: {apiKey: <Releem API key>}
 ---
-apiVersion: monitoring.openeverest.io/v1alpha1
+apiVersion: monitoring.openeverest.io/v1
 kind: MonitoringDestination
 metadata: {name: releem, namespace: team-a}
 spec:
@@ -107,7 +107,7 @@ spec:
 ## Installation
 
 ```bash
-helm install monitoring-releem charts/monitoring-releem -n everest-system \
+helm install monitoring-releem charts/monitoring-releem -n openeverest-system \
   --set image.repository=<image> --set image.tag=<tag>
 kubectl get monitoringclass releem
 ```

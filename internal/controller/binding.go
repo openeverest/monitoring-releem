@@ -29,10 +29,10 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	corev1alpha1 "github.com/openeverest/openeverest/v2/api/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/v2/api/monitoring/v1alpha1"
-	contractmonitoring "github.com/openeverest/openeverest/v2/contract/monitoring"
-	"github.com/openeverest/openeverest/v2/provider-runtime/monitoring"
+	contractmonitoring "github.com/openeverest/openeverest/api/v2/contract/monitoring"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
+	"github.com/openeverest/openeverest/provider-runtime/v2/monitoring"
 )
 
 // agentStartingRecheck paces the checks of agents that are not available yet.
@@ -46,7 +46,7 @@ type bindingReconciler struct {
 }
 
 func (r *bindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	b := &monitoringv1alpha1.MonitoringBinding{}
+	b := &monitoringv1.MonitoringBinding{}
 	if err := r.client.Get(ctx, req.NamespacedName, b); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
@@ -71,22 +71,22 @@ func (r *bindingReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ct
 }
 
 type renderResult struct {
-	reason  monitoringv1alpha1.ConfiguredReason
+	reason  monitoringv1.ConfiguredReason
 	message string
 	requeue time.Duration
 }
 
-func bindingClass(b *monitoringv1alpha1.MonitoringBinding) string {
-	return b.Labels[monitoringv1alpha1.BindingClassLabel]
+func bindingClass(b *monitoringv1.MonitoringBinding) string {
+	return b.Labels[monitoringv1.BindingClassLabel]
 }
 
 // render brings the binding's agents in line with the Instance's connection
 // endpoints and the pods they select. Inputs that cannot be rendered keep
 // the live agents.
-func (r *bindingReconciler) render(ctx context.Context, b *monitoringv1alpha1.MonitoringBinding) (renderResult, error) {
+func (r *bindingReconciler) render(ctx context.Context, b *monitoringv1.MonitoringBinding) (renderResult, error) {
 	in, dst, err := r.cc.Resolve(ctx, b)
 	if apierrors.IsNotFound(err) {
-		return renderResult{reason: monitoringv1alpha1.ReasonRenderFailed, message: err.Error()}, nil
+		return renderResult{reason: monitoringv1.ReasonRenderFailed, message: err.Error()}, nil
 	}
 	if err != nil {
 		return renderResult{}, err
@@ -102,7 +102,7 @@ func (r *bindingReconciler) render(ctx context.Context, b *monitoringv1alpha1.Mo
 	sources := sourcesOf(in)
 	if sources == nil || len(sources.Connections) == 0 {
 		return renderResult{
-			reason:  monitoringv1alpha1.ReasonEndpointNotServing,
+			reason:  monitoringv1.ReasonEndpointNotServing,
 			message: fmt.Sprintf("Instance %s publishes no connection endpoints yet", in.Name),
 		}, r.pruneStale(ctx, b, nil)
 	}
@@ -121,7 +121,7 @@ func (r *bindingReconciler) render(ctx context.Context, b *monitoringv1alpha1.Mo
 		}
 		if err := r.client.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(FieldOwner), client.ForceOwnership); err != nil {
 			return renderResult{
-				reason:  monitoringv1alpha1.ReasonApplyFailed,
+				reason:  monitoringv1.ReasonApplyFailed,
 				message: fmt.Sprintf("apply Deployment %s: %v; retrying in %s", agent.Name, err, applyRetryInterval),
 				requeue: applyRetryInterval,
 			}, nil
@@ -134,7 +134,7 @@ func (r *bindingReconciler) render(ctx context.Context, b *monitoringv1alpha1.Mo
 	slices.Sort(names)
 	if len(names) == 0 {
 		return renderResult{
-			reason:  monitoringv1alpha1.ReasonEndpointNotServing,
+			reason:  monitoringv1.ReasonEndpointNotServing,
 			message: fmt.Sprintf("no ready database pod of Instance %s yet", in.Name),
 			requeue: agentStartingRecheck,
 		}, nil
@@ -159,9 +159,9 @@ func (r *bindingReconciler) renderAgents(ctx context.Context, base agentInput) (
 	var held []string
 	var agents []*appsv1.Deployment
 	for _, ep := range base.sources.Connections {
-		if ep.PodSelector[monitoringv1alpha1.BindingInstanceLabel] != b.Spec.InstanceRef.Name {
+		if ep.PodSelector[monitoringv1.BindingInstanceLabel] != b.Spec.InstanceRef.Name {
 			res := failed(fmt.Sprintf("component %q: pod selector does not select %s=%s",
-				ep.Component, monitoringv1alpha1.BindingInstanceLabel, b.Spec.InstanceRef.Name))
+				ep.Component, monitoringv1.BindingInstanceLabel, b.Spec.InstanceRef.Name))
 			return nil, nil, &res, nil
 		}
 		pods, err := r.servingPods(ctx, b.Namespace, ep.PodSelector)
@@ -199,7 +199,7 @@ func deref(res *renderResult) renderResult {
 }
 
 func failed(message string) renderResult {
-	return renderResult{reason: monitoringv1alpha1.ReasonRenderFailed, message: message}
+	return renderResult{reason: monitoringv1.ReasonRenderFailed, message: message}
 }
 
 // servingPods are the running pods selector matches; an agent needs the
@@ -226,7 +226,7 @@ func podReady(p *corev1.Pod) bool {
 }
 
 // agentsReadiness reports Configured once every agent runs.
-func (r *bindingReconciler) agentsReadiness(ctx context.Context, b *monitoringv1alpha1.MonitoringBinding, names []string) (renderResult, error) {
+func (r *bindingReconciler) agentsReadiness(ctx context.Context, b *monitoringv1.MonitoringBinding, names []string) (renderResult, error) {
 	var waiting []string
 	for _, name := range names {
 		d := &appsv1.Deployment{}
@@ -243,19 +243,19 @@ func (r *bindingReconciler) agentsReadiness(ctx context.Context, b *monitoringv1
 	}
 	if len(waiting) > 0 {
 		return renderResult{
-			reason:  monitoringv1alpha1.ReasonAgentNotReady,
+			reason:  monitoringv1.ReasonAgentNotReady,
 			message: fmt.Sprintf("%d of %d Releem agents are not running yet: %s", len(waiting), len(names), strings.Join(waiting, ", ")),
 			requeue: agentStartingRecheck,
 		}, nil
 	}
-	return renderResult{reason: monitoringv1alpha1.ReasonConfigured, message: "Releem agents " + strings.Join(names, ", ")}, nil
+	return renderResult{reason: monitoringv1.ReasonConfigured, message: "Releem agents " + strings.Join(names, ", ")}, nil
 }
 
 // notAcceptedReason picks the Configured reason of a binding core has not
 // accepted: Retained while it still owns agents, NotAccepted when core
 // rejected it, Pending while core has not decided.
-func (r *bindingReconciler) notAcceptedReason(ctx context.Context, b *monitoringv1alpha1.MonitoringBinding) (monitoringv1alpha1.ConfiguredReason, string, error) {
-	accepted := meta.FindStatusCondition(b.Status.Conditions, monitoringv1alpha1.MonitoringBindingConditionAccepted)
+func (r *bindingReconciler) notAcceptedReason(ctx context.Context, b *monitoringv1.MonitoringBinding) (monitoringv1.ConfiguredReason, string, error) {
+	accepted := meta.FindStatusCondition(b.Status.Conditions, monitoringv1.MonitoringBindingConditionAccepted)
 	decided := accepted != nil && accepted.ObservedGeneration == b.Generation
 	acceptedReason := "not evaluated yet"
 	if decided {
@@ -270,20 +270,20 @@ func (r *bindingReconciler) notAcceptedReason(ctx context.Context, b *monitoring
 	}
 	switch {
 	case len(live) > 0:
-		return monitoringv1alpha1.ReasonRetained, "keeping the Releem agents while the binding is not accepted (" + acceptedReason + ")", nil
+		return monitoringv1.ReasonRetained, "keeping the Releem agents while the binding is not accepted (" + acceptedReason + ")", nil
 	case decided && accepted.Status == metav1.ConditionFalse:
-		return monitoringv1alpha1.ReasonNotAccepted, "binding not accepted: " + acceptedReason, nil
+		return monitoringv1.ReasonNotAccepted, "binding not accepted: " + acceptedReason, nil
 	default:
-		return monitoringv1alpha1.ReasonPending, "waiting for the binding to be accepted", nil
+		return monitoringv1.ReasonPending, "waiting for the binding to be accepted", nil
 	}
 }
 
 // ownedAgents lists the agent Deployments the binding controls.
-func (r *bindingReconciler) ownedAgents(ctx context.Context, b *monitoringv1alpha1.MonitoringBinding) ([]appsv1.Deployment, error) {
+func (r *bindingReconciler) ownedAgents(ctx context.Context, b *monitoringv1.MonitoringBinding) ([]appsv1.Deployment, error) {
 	list := &appsv1.DeploymentList{}
 	if err := r.client.List(ctx, list, client.InNamespace(b.Namespace), client.MatchingLabels{
-		ManagedByLabel:                          managedByValue,
-		monitoringv1alpha1.BindingInstanceLabel: b.Spec.InstanceRef.Name,
+		ManagedByLabel:                    managedByValue,
+		monitoringv1.BindingInstanceLabel: b.Spec.InstanceRef.Name,
 	}); err != nil {
 		return nil, fmt.Errorf("list Deployments: %w", err)
 	}
@@ -291,7 +291,7 @@ func (r *bindingReconciler) ownedAgents(ctx context.Context, b *monitoringv1alph
 }
 
 // pruneStale deletes the binding's agents for pods that are gone.
-func (r *bindingReconciler) pruneStale(ctx context.Context, b *monitoringv1alpha1.MonitoringBinding, keep []string) error {
+func (r *bindingReconciler) pruneStale(ctx context.Context, b *monitoringv1.MonitoringBinding, keep []string) error {
 	live, err := r.ownedAgents(ctx, b)
 	if err != nil {
 		return err
@@ -307,7 +307,7 @@ func (r *bindingReconciler) pruneStale(ctx context.Context, b *monitoringv1alpha
 	return nil
 }
 
-func sourcesOf(in *corev1alpha1.Instance) *corev1alpha1.MonitoringSources {
+func sourcesOf(in *oecorev1.Instance) *oecorev1.MonitoringSources {
 	if in.Status.Monitoring == nil {
 		return nil
 	}
