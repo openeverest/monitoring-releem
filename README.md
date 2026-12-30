@@ -31,6 +31,7 @@ so recommendations are applied through the Instance, never by the agent.
 
 | monitoring-releem | OpenEverest | releem-agent |
 |---|---|---|
+| `0.2.x` | `2.0.0-rc.1` | `1.26.2` |
 | `0.1.x` | `2.0.0-alpha.1` | `1.26.2` |
 
 The chart and its `MonitoringClass` carry the annotation `openeverest.io/contract-version`, the
