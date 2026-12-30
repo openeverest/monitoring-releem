@@ -29,8 +29,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	corev1alpha1 "github.com/openeverest/openeverest/api/v2/core/v1alpha1"
-	monitoringv1alpha1 "github.com/openeverest/openeverest/api/v2/monitoring/v1alpha1"
+	oecorev1 "github.com/openeverest/openeverest/api/v2/core/v1"
+	monitoringv1 "github.com/openeverest/openeverest/api/v2/monitoring/v1"
 	"github.com/openeverest/openeverest/provider-runtime/v2/monitoring"
 )
 
@@ -74,12 +74,12 @@ type agentOptions struct {
 
 // agentInput is everything one agent is rendered from.
 type agentInput struct {
-	binding     *monitoringv1alpha1.MonitoringBinding
-	destination *monitoringv1alpha1.MonitoringDestination
+	binding     *monitoringv1.MonitoringBinding
+	destination *monitoringv1.MonitoringDestination
 	dstParams   destinationParameters
 	instParams  instanceParameters
-	sources     *corev1alpha1.MonitoringSources
-	endpoint    corev1alpha1.ConnectionEndpoint
+	sources     *oecorev1.MonitoringSources
+	endpoint    oecorev1.ConnectionEndpoint
 	pod         *corev1.Pod
 }
 
@@ -121,11 +121,11 @@ func agentFor(in agentInput, opts agentOptions) (*appsv1.Deployment, error) {
 
 	name := agentName(in.binding.Name, in.pod.Name)
 	labels := map[string]string{
-		ManagedByLabel:                             managedByValue,
-		monitoringv1alpha1.BindingInstanceLabel:    in.binding.Spec.InstanceRef.Name,
-		monitoringv1alpha1.BindingClassLabel:       bindingClass(in.binding),
-		monitoringv1alpha1.BindingDestinationLabel: in.binding.Spec.DestinationRef.Name,
-		agentPodLabel:                              in.pod.Name,
+		ManagedByLabel:                       managedByValue,
+		monitoringv1.BindingInstanceLabel:    in.binding.Spec.InstanceRef.Name,
+		monitoringv1.BindingClassLabel:       bindingClass(in.binding),
+		monitoringv1.BindingDestinationLabel: in.binding.Spec.DestinationRef.Name,
+		agentPodLabel:                        in.pod.Name,
 	}
 	selector := map[string]string{"app.kubernetes.io/name": agentContainerName, "app.kubernetes.io/instance": name}
 	podLabels := map[string]string{ManagedByLabel: managedByValue}
@@ -181,16 +181,16 @@ func agentEnv(in agentInput, family engineFamily, port int32, login, apiKeySecre
 	switch family {
 	case familyPostgreSQL:
 		env = append(env,
-			secretEnv("RELEEM_PG_LOGIN", login, corev1alpha1.CredentialSecretKeyUsername),
-			secretEnv("RELEEM_PG_PASSWORD", login, corev1alpha1.CredentialSecretKeyPassword),
+			secretEnv("RELEEM_PG_LOGIN", login, oecorev1.CredentialSecretKeyUsername),
+			secretEnv("RELEEM_PG_PASSWORD", login, oecorev1.CredentialSecretKeyPassword),
 			corev1.EnvVar{Name: "RELEEM_PG_HOST", Value: host},
 			corev1.EnvVar{Name: "RELEEM_PG_PORT", Value: portValue},
 			corev1.EnvVar{Name: "RELEEM_PG_SSL_MODE", Value: useTLS},
 		)
 	case familyMySQL:
 		env = append(env,
-			secretEnv("DB_USER", login, corev1alpha1.CredentialSecretKeyUsername),
-			secretEnv("DB_PASSWORD", login, corev1alpha1.CredentialSecretKeyPassword),
+			secretEnv("DB_USER", login, oecorev1.CredentialSecretKeyUsername),
+			secretEnv("DB_PASSWORD", login, oecorev1.CredentialSecretKeyPassword),
 			corev1.EnvVar{Name: "DB_HOST", Value: host},
 			corev1.EnvVar{Name: "DB_PORT", Value: portValue},
 			corev1.EnvVar{Name: "DB_SSL", Value: useTLS},
@@ -201,7 +201,7 @@ func agentEnv(in agentInput, family engineFamily, port int32, login, apiKeySecre
 }
 
 // apiKeySecret is the destination's credentials Secret holding the API key.
-func apiKeySecret(dst *monitoringv1alpha1.MonitoringDestination) (string, error) {
+func apiKeySecret(dst *monitoringv1.MonitoringDestination) (string, error) {
 	ref := dst.Spec.Authentication.CredentialsSecretRef
 	if dst.Spec.Authentication.Mode != AuthModeAPIKey || ref == nil {
 		return "", fmt.Errorf("MonitoringDestination %s: authentication mode %s with a credentials Secret is required",
@@ -233,7 +233,7 @@ func loginProbe(family engineFamily) *corev1.Probe {
 }
 
 // resolvePort is the endpoint's container port number on pod.
-func resolvePort(pod *corev1.Pod, ep corev1alpha1.ConnectionEndpoint) (int32, error) {
+func resolvePort(pod *corev1.Pod, ep oecorev1.ConnectionEndpoint) (int32, error) {
 	if ep.Port.Type == intstr.Int {
 		if ep.Port.IntVal <= 0 {
 			return 0, errors.New("connection endpoint has no port")
@@ -254,11 +254,11 @@ func resolvePort(pod *corev1.Pod, ep corev1alpha1.ConnectionEndpoint) (int32, er
 }
 
 // loginSecret is the Secret of the credential profile the endpoint names.
-func loginSecret(sources *corev1alpha1.MonitoringSources, ep corev1alpha1.ConnectionEndpoint) (string, error) {
+func loginSecret(sources *oecorev1.MonitoringSources, ep oecorev1.ConnectionEndpoint) (string, error) {
 	if ep.Auth == nil {
 		return "", fmt.Errorf("component %q publishes no credential profile to log in with", ep.Component)
 	}
-	i := slices.IndexFunc(sources.Credentials, func(c corev1alpha1.MonitoringCredential) bool {
+	i := slices.IndexFunc(sources.Credentials, func(c oecorev1.MonitoringCredential) bool {
 		return c.Profile == ep.Auth.CredentialProfile
 	})
 	if i < 0 {

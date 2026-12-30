@@ -108,7 +108,7 @@ jobs:
           \`\`\`bash
           helm install monitoring-releem \\
             oci://${REGISTRY}/${{ github.repository_owner }}/charts/monitoring-releem \\
-            --version ${VERSION} -n everest-system
+            --version ${VERSION} -n openeverest-system
           \`\`\`
           EOF
 
